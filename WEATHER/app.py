@@ -17,6 +17,7 @@ DEFAULT_SETTINGS = {
     "elevation_m": "580",
     "wind_kmh": "15",
     "units": "metric",
+    "time_format": "24",
     "default_hours": "1",
     "show_cards": "1",
     "show_feels": "1",
@@ -212,6 +213,7 @@ HTML_INDEX = """<!DOCTYPE html>
 
 <script>
 const IS_IMP = {{ 'true' if cfg.units == 'imperial' else 'false' }};
+const IS_12H = {{ 'true' if cfg.time_format == '12' else 'false' }};
 const REFRESH_MS = {{ cfg.refresh_sec | int * 1000 }};
 const OFFLINE_SEC = {{ cfg.offline_sec | int }};
 const ELEV_M = {{ cfg.elevation_m | float }};
@@ -224,6 +226,22 @@ const YLIM = {
 };
 let currentHours = {{ cfg.default_hours | float }};
 let cachedData = null;
+
+function fmtTs(ts, shortMode = false) {
+  if (!IS_12H) {
+    if (!shortMode) return ts;
+    return (currentHours > 0 && currentHours <= 2) ? ts.slice(11, 19) : ts.slice(5, 16);
+  }
+  const [dPart, tPart] = ts.split(' ');
+  let [hh, mm, ss] = tPart.split(':').map(Number);
+  const ampm = hh >= 12 ? 'PM' : 'AM';
+  hh = hh % 12 || 12;
+  const pad = n => String(n).padStart(2, '0');
+  if (!shortMode) return `${dPart} ${hh}:${pad(mm)}:${pad(ss)} ${ampm}`;
+  return (currentHours > 0 && currentHours <= 2)
+    ? `${hh}:${pad(mm)}:${pad(ss)} ${ampm}`
+    : `${dPart.slice(5)} ${hh}:${pad(mm)} ${ampm}`;
+}
 
 const toSLP = (pHpa, tC) => {
   if (ELEV_M <= 0) return pHpa;
@@ -374,16 +392,16 @@ function attachHover(canvasId, tipId, isPressure) {
     const dP = IS_IMP ? 2 : 1;
     tip.style.display = 'block';
     if (isPressure) {
-      tip.innerHTML = '<b>' + r.ts + '</b><br>Pressure: <b>' + cachedData.press[idx].toFixed(dP) + uP + '</b>';
+      tip.innerHTML = '<b>' + fmtTs(r.ts, false) + '</b><br>Pressure: <b>' + cachedData.press[idx].toFixed(dP) + uP + '</b>';
     } else {
-      tip.innerHTML = '<b>' + r.ts + '</b><br>' +
+      tip.innerHTML = '<b>' + fmtTs(r.ts, false) + '</b><br>' +
         '<span style="color:' + COLS.temp + '">Temp: <b>' + cachedData.temps[idx].toFixed(1) + uT + '</b></span><br>' +
         '<span style="color:' + COLS.dew + '">Dew Pt: <b>' + cachedData.dews[idx].toFixed(1) + uT + '</b></span><br>' +
         '<span style="color:' + COLS.hum + '">Humidity: <b>' + cachedData.hums[idx].toFixed(1) + ' %</b></span>';
     }
     const boxRect = cv.parentElement.getBoundingClientRect();
     let leftPos = clientX - boxRect.left + 14;
-    if (leftPos + 170 > boxRect.width) leftPos = clientX - boxRect.left - 175;
+    if (leftPos + 185 > boxRect.width) leftPos = clientX - boxRect.left - 190;
     tip.style.left = Math.max(8, leftPos) + 'px';
     tip.style.top = '38px';
   };
@@ -406,12 +424,12 @@ function loadData() {
       return;
     }
     const last = rows[rows.length - 1];
-    document.getElementById('status').textContent = 'Sensor: ' + getSensor() + ' | Last update: ' + last.ts + ' | Plotting ' + rows.length + ' of ' + res.total.toLocaleString() + ' rows';
+    document.getElementById('status').textContent = 'Sensor: ' + getSensor() + ' | Last update: ' + fmtTs(last.ts, false) + ' | Plotting ' + rows.length + ' of ' + res.total.toLocaleString() + ' rows';
 
     const warnEl = document.getElementById('offlineWarn');
     if (OFFLINE_SEC > 0 && res.age_sec > OFFLINE_SEC) {
       warnEl.style.display = 'block';
-      warnEl.textContent = 'Sensor [' + getSensor() + '] Offline: Last packet ' + res.age_sec + 's ago (' + last.ts + ')';
+      warnEl.textContent = 'Sensor [' + getSensor() + '] Offline: Last packet ' + res.age_sec + 's ago (' + fmtTs(last.ts, false) + ')';
     } else {
       warnEl.style.display = 'none';
     }
@@ -454,7 +472,7 @@ function loadData() {
 
     cachedData = {
       rawRows: rows,
-      times: rows.map(r => (currentHours > 0 && currentHours <= 2) ? r.ts.slice(11, 19) : r.ts.slice(5, 16)),
+      times: rows.map(r => fmtTs(r.ts, true)),
       temps: rows.map(r => cvtT(r.temp)),
       dews:  rows.map(r => cvtT(r.dew)),
       hums:  rows.map(r => r.hum),
@@ -479,20 +497,20 @@ HTML_SETTINGS = """<!DOCTYPE html>
     body{font-family:sans-serif;background:#121212;color:#fff;margin:0;padding:20px;text-align:center;}
     h1{color:#4fc3f7;margin-bottom:16px;}
     h3{color:#4fc3f7;margin:0 0 10px;font-size:15px;border-bottom:1px solid #333;padding-bottom:6px;}
-    .card{background:#1e1e1e;border-radius:12px;padding:20px;max-width:460px;margin:0 auto 16px;text-align:left;}
+    .card{background:#1e1e1e;border-radius:12px;padding:20px;max-width:480px;margin:0 auto 16px;text-align:left;}
     .lbl{color:#aaa;font-size:13px;margin:10px 0 5px;display:block;}
     select, input[type=number], input[type=text], input[type=password]{width:100%;box-sizing:border-box;padding:9px;border-radius:8px;border:1px solid #444;background:#2a2a2a;color:#fff;font-size:14px;}
     .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
     .row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;}
-    .row4{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;text-align:center;}
+    .row4{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;}
     input[type=color]{width:100%;height:36px;border:none;border-radius:6px;background:#2a2a2a;cursor:pointer;}
     .chk{display:flex;align-items:center;gap:10px;margin:8px 0;font-size:14px;cursor:pointer;}
     .chk input{width:17px;height:17px;}
     .btn{display:inline-block;background:#4fc3f7;color:#121212;font-weight:bold;padding:11px 18px;border:none;border-radius:8px;font-size:15px;cursor:pointer;text-decoration:none;margin-top:8px;}
     .btn-sec{background:#333;color:#fff;margin-left:8px;}
     .btn-danger{background:#b71c1c;color:#fff;width:100%;margin-top:10px;}
-    .msg{background:#1b5e20;color:#fff;padding:10px;border-radius:8px;max-width:460px;margin:0 auto 14px;font-size:14px;}
-    .err{background:#b71c1c;color:#fff;padding:10px;border-radius:8px;max-width:460px;margin:0 auto 14px;font-size:14px;}
+    .msg{background:#1b5e20;color:#fff;padding:10px;border-radius:8px;max-width:480px;margin:0 auto 14px;font-size:14px;}
+    .err{background:#b71c1c;color:#fff;padding:10px;border-radius:8px;max-width:480px;margin:0 auto 14px;font-size:14px;}
     .stat{color:#888;font-size:13px;margin-top:6px;}
   </style>
 </head>
@@ -518,7 +536,7 @@ HTML_SETTINGS = """<!DOCTYPE html>
         </div>
       </div>
 
-      <div class="row3">
+      <div class="row2">
         <div>
           <label class="lbl">Units</label>
           <select name="units">
@@ -526,6 +544,16 @@ HTML_SETTINGS = """<!DOCTYPE html>
             <option value="imperial" {{ 'selected' if cfg.units == 'imperial' else '' }}>Imperial (&deg;F, inHg)</option>
           </select>
         </div>
+        <div>
+          <label class="lbl">Time Format</label>
+          <select name="time_format">
+            <option value="24" {{ 'selected' if cfg.time_format == '24' else '' }}>24-Hour (14:30)</option>
+            <option value="12" {{ 'selected' if cfg.time_format == '12' else '' }}>12-Hour (2:30 PM)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="row2">
         <div>
           <label class="lbl">Default Range</label>
           <select name="default_hours">
@@ -582,7 +610,7 @@ HTML_SETTINGS = """<!DOCTYPE html>
       </select>
 
       <label class="lbl">Line Colors</label>
-      <div class="row4">
+      <div class="row4" style="text-align:center;">
         <div><span class="lbl">Temp</span><input type="color" name="col_temp" value="{{ cfg.col_temp }}"></div>
         <div><span class="lbl">Dew Pt</span><input type="color" name="col_dew" value="{{ cfg.col_dew }}"></div>
         <div><span class="lbl">Humidity</span><input type="color" name="col_hum" value="{{ cfg.col_hum }}"></div>
@@ -690,6 +718,7 @@ def settings():
                 "esp_hum_off": str(float(request.form.get("esp_hum_off", 0) or 0)),
                 "esp_pres_off": str(float(request.form.get("esp_pres_off", 0) or 0)),
                 "units": request.form.get("units", "metric"),
+                "time_format": request.form.get("time_format", "24"),
                 "default_hours": request.form.get("default_hours", "1"),
                 "show_cards": "1" if request.form.get("show_cards") else "0",
                 "show_feels": "1" if request.form.get("show_feels") else "0",
