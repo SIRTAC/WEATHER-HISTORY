@@ -1,0 +1,12 @@
+{
+	"folders": [
+		{
+			"path": "../../../../handtem"
+		},
+		{
+			"name": "weather moitor server",
+			"path": ".."
+		}
+	],
+	"settings": {}
+}
